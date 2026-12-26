@@ -1,0 +1,19 @@
+export const SIZES = [['Cutting', 0.55], ['Full', 0.85]], EXTRA = ['Plain', 'Adrak', 'Elaichi'], SUGAR = ['No sugar', 'One sugar', 'Two sugars'], OPEN = 90, NEAR = 0.07;
+export const PEOPLE = [['Auto driver', 'Quickly, I am double parked.'], ['Office uncle', 'My meeting is in this tea.'], ['College girl', 'I have an exam in ten minutes.'], ['Policeman', 'I may even pay.'], ['Poet', 'Like the last chai of the world.'], ['Jogger', 'I ran one kilometre. I earned it.'], ['Delivery rider', 'Two minutes only, boss.'], ['Retired colonel', 'Strong, like the army.']];
+const same = (a, b) => a.size === b.size && a.extra === b.extra && a.sugar === b.sugar;
+const order = (s) => ({ size: Math.floor(s.rand() * 2), extra: Math.floor(s.rand() * 3), sugar: Math.floor(s.rand() * 3) });
+export const newDay = (n = 0, rand = Math.random) => { const s = { n, rand, left: OPEN, money: 0, goal: 110 + n * 30, line: [], next: 0, cup: blank(), served: 0, lost: 0, rain: 0, last: null, end: null, events: [], who: -1 }; return s; };
+export const blank = () => ({ size: null, extra: 0, sugar: 0, fill: 0, spilt: false });
+export const price = (o) => [10, 18][o.size] + (o.extra ? 4 : 0);
+export const show = (s) => Math.max(1.8, 3.6 - s.n * 0.25);
+export function set(s, k, v) { if (s.end) return false; if (k === 'size') { if (s.cup.fill > 0) return false; s.cup.size = v; } else s.cup[k] = v; return true; }
+export const mark = (cup) => SIZES[cup.size][1];
+export function judge(s, o) { const c = s.cup, d = Math.abs(c.fill - mark(c)); let n = 0, bad = []; if (c.size !== o.size) bad.push('wrong glass'); if (c.extra !== o.extra) bad.push(o.extra ? `wanted ${EXTRA[o.extra].toLowerCase()}` : 'wanted it plain'); if (c.sugar !== o.sugar) bad.push(`wanted ${SUGAR[o.sugar].toLowerCase()}`); if (d > NEAR) bad.push(c.fill < mark(c) ? 'too little chai' : 'too full'); n = bad.length; const pay = n === 0 ? price(o) : n === 1 ? Math.floor(price(o) / 2) : 0; return { bad, pay, tip: n === 0 ? (d < NEAR / 3 ? 5 : 2) : 0, perfect: n === 0 && d < NEAR / 3 }; }
+export function serve(s, i = 0) { const p = s.line[i]; if (s.end || !p || s.cup.size === null || s.cup.fill <= 0) return null; const r = { ...judge(s, p.o), who: p.who }; r.tip = r.tip ? r.tip + (p.left > p.max * 0.6 ? 2 : 0) : 0; s.money += r.pay + r.tip; s.line.splice(i, 1); s.cup = blank(); r.pay ? s.served++ : s.lost++; s.last = r; s.events.push(r.pay ? (r.bad.length ? 'half' : 'good') : 'angry'); return r; }
+export const bin = (s) => { s.cup = blank(); s.money = Math.max(0, s.money - 2); };
+export const again = (s, i) => { const p = s.line[i]; if (!p || p.shown > 0) return false; p.shown = 1.4; p.left -= p.max * 0.2; return true; };
+export function step(s, dt, pour = false) {
+  s.events = []; if (s.end) return s; s.left -= dt; s.rain += dt; const c = s.cup; if (pour && c.size !== null && !c.spilt) { c.fill += dt * (0.42 + Math.sin(s.rain * 2.1) * 0.1 + s.n * 0.02); if (c.fill > mark(c) + 0.15) { c.spilt = true; c.fill = 0; s.cup = blank(); s.money = Math.max(0, s.money - 3); s.events.push('spill'); } }
+  s.next -= dt; const most = Math.min(4, 2 + Math.floor((s.n + 1) / 2)); if (s.next <= 0 && s.line.length < most && s.left > 6) { let w; do w = Math.floor(s.rand() * PEOPLE.length); while (w === s.who || s.line.some((p) => p.who === w)); s.who = w; let o; do o = order(s); while (s.line.some((p) => same(p.o, o))); const max = Math.max(13, 25 - s.n * 1.3); s.line.push({ who: w, o, shown: show(s), left: max, max }); s.next = Math.max(3, 6.5 - s.n * 0.4) + s.rand() * 2; s.events.push('come'); }
+  for (const p of s.line) { p.shown -= dt; p.left -= dt; } const gone = s.line.filter((p) => p.left <= 0); if (gone.length) { s.line = s.line.filter((p) => p.left > 0); s.lost += gone.length; s.events.push('leave'); } if (s.left <= 0) { s.left = 0; s.end = s.money >= s.goal ? 'won' : 'lost'; } return s;
+}
